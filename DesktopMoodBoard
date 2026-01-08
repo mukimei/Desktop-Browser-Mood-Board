@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Local Mood Board</title>
+  <style>
+    :root {
+      --bg: #0b0c10;
+      --panel: #12141b;
+      --panel2: #0f1117;
+      --text: #e8e8ea;
+      --muted: #a8acb8;
+      --accent: #4da3ff;
+      --danger: #ff4d6d;
+      --shadow: rgba(0,0,0,.35);
+      --border: rgba(255,255,255,.08);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    header {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 5;
+      display: flex; gap: 10px; align-items: center;
+      padding: 10px 12px; background: linear-gradient(180deg, rgba(18,20,27,.95), rgba(18,20,27,.75));
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(10px);
+    }
+    header .brand { font-weight: 650; letter-spacing: .2px; margin-right: 6px; }
+    header .hint { color: var(--muted); font-size: 12px; margin-left: auto; }
+    button, .btn {
+      background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 10px; border-radius: 10px; cursor: pointer;
+      box-shadow: 0 6px 20px var(--shadow);
+    }
+    button:hover { border-color: rgba(255,255,255,.18); }
+    button.primary { background: rgba(77,163,255,.12); border-color: rgba(77,163,255,.35); }
+    button.danger { background: rgba(255,77,109,.12); border-color: rgba(255,77,109,.35); }
+    input[type="file"] { display: none; }
+
+    #stageWrap {
+      position: fixed; inset: 52px 0 0 0;
+      overflow: auto;
+      background:
+        radial-gradient(circle at 1px 1px, rgba(255,255,255,.06) 1px, transparent 0) 0 0 / 22px 22px,
+        radial-gradient(circle at 1px 1px, rgba(255,255,255,.03) 1px, transparent 0) 11px 11px / 22px 22px,
+        linear-gradient(180deg, rgba(0,0,0,.0), rgba(0,0,0,.35));
+    }
+    #stage {
+      position: relative;
+      width: 3200px;
+      height: 2000px;
+      margin: 0;
+    }
+    #dropOverlay {
+      position: absolute; inset: 0;
+      display: none;
+      align-items: center; justify-content: center;
+      background: rgba(77,163,255,.08);
+      border: 2px dashed rgba(77,163,255,.45);
+      color: var(--text);
+      font-size: 18px;
+      pointer-events: none;
+    }
+    #dropOverlay span { background: rgba(18,20,27,.8); padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); }
+
+    .item {
+      position: absolute;
+      user-select: none;
+      cursor: grab;
+      border-radius: 12px;
+      box-shadow: 0 10px 30px var(--shadow);
+      outline: 1px solid rgba(255,255,255,.10);
+      background: rgba(0,0,0,.15);
+      overflow: hidden;
+    }
+    .item:active { cursor: grabbing; }
+
+    .item img {
+      display: block;
+      width: 100%;
+      height: auto;
+      pointer-events: none;
+    }
+
+    .toolbar {
+      position: fixed;
+      right: 12px; top: 64px;
+      width: 320px;
+      max-height: calc(100vh - 80px);
+      overflow: auto;
+      background: rgba(18,20,27,.92);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 12px 40px var(--shadow);
+      padding: 10px;
+      z-index: 6;
+    }
+    .toolbar h3 { margin: 6px 6px 10px; font-size: 14px; color: var(--muted); font-weight: 600; }
+    .panel {
+      background: rgba(15,17,23,.75);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      margin: 8px 0;
+    }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .row label { font-size: 12px; color: var(--muted); }
+    .row .spacer { flex: 1; }
+    .meta { font-size: 12px; color: var(--muted); line-height: 1.3; }
+    .thumb {
+      width: 44px; height: 44px; border-radius: 10px;
+      object-fit: cover;
+      outline: 1px solid rgba(255,255,255,.12);
+    }
+    input[type="range"] { width: 100%; }
+    .small { font-size: 12px; color: var(--muted); }
+    .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #cdd1dd; background: rgba(255,255,255,.06); padding: 2px 6px; border-radius: 8px; border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+<header>
+  <div class="brand">Local Mood Board</div>
+
+  <label class="btn primary" for="fileInput">Add images</label>
+  <input id="fileInput" type="file" accept="image/*" multiple />
+
+  <button id="clearBtn" class="danger" title="Remove everything from this board">Clear board</button>
+  <button id="exportBtn" title="Save board as a file">Export</button>
+  <button id="importBtn" title="Load a saved board file">Import</button>
+  <input id="importInput" type="file" accept="application/json" />
+
+  <div class="hint">Drag files in • Drag images around • Click an image to edit</div>
+</header>
+
+<div id="stageWrap">
+  <div id="stage">
+    <div id="dropOverlay"><span>Drop images to add</span></div>
+  </div>
+</div>
+
+<aside class="toolbar" aria-label="Inspector">
+  <h3>Inspector</h3>
+  <div class="panel" id="noSelection">
+    <div class="meta">Click an image to edit it.<br><span class="small">Tip: <span class="kbd">Del</span> deletes selected.</span></div>
+  </div>
+
+  <div class="panel" id="selectionPanel" style="display:none;">
+    <div class="row" style="margin-bottom:10px;">
+      <img id="selThumb" class="thumb" alt="Selected thumbnail" />
+      <div>
+        <div class="meta" id="selInfo"></div>
+        <div class="small" id="selPos"></div>
+      </div>
+      <div class="spacer"></div>
+    </div>
+
+    <label class="small">Size</label>
+    <input id="sizeRange" type="range" min="120" max="1200" value="360" />
+    <div class="row" style="justify-content: space-between;">
+      <div class="small" id="sizeLabel"></div>
+      <button id="frontBtn" title="Bring to front">Front</button>
+      <button id="deleteBtn" class="danger" title="Delete image">Delete</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="meta">
+      Board auto-saves locally in your browser.<br>
+      Export/Import gives you a portable backup file.
+    </div>
+  </div>
+</aside>
+
+<script>
+(() => {
+  // ---- IndexedDB (for storing image blobs locally) ----
+  const DB_NAME = "moodboard_db_v1";
+  const DB_STORE = "images";
+  const DB_VERSION = 1;
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) {
+          db.createObjectStore(DB_STORE, { keyPath: "id" });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function dbPut(record) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_STORE, "readwrite");
+      tx.objectStore(DB_STORE).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function dbGet(id) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_STORE, "readonly");
+      const req = tx.objectStore(DB_STORE).get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function dbDelete(id) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_STORE, "readwrite");
+      tx.objectStore(DB_STORE).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function dbClear() {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_STORE, "readwrite");
+      tx.objectStore(DB_STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  // ---- Board state (layout) ----
+  const LS_KEY = "moodboard_layout_v1";
+  const stage = document.getElementById("stage");
+  const dropOverlay = document.getElementById("dropOverlay");
+  const fileInput = document.getElementById("fileInput");
+  const clearBtn = document.getElementById("clearBtn");
+  const exportBtn = document.getElementById("exportBtn");
+  const importBtn = document.getElementById("importBtn");
+  const importInput = document.getElementById("importInput");
+
+  const noSelection = document.getElementById("noSelection");
+  const selectionPanel = document.getElementById("selectionPanel");
+  const selThumb = document.getElementById("selThumb");
+  const selInfo = document.getElementById("selInfo");
+  const selPos = document.getElementById("selPos");
+  const sizeRange = document.getElementById("sizeRange");
+  const sizeLabel = document.getElementById("sizeLabel");
+  const deleteBtn = document.getElementById("deleteBtn");
+  const frontBtn = document.getElementById("frontBtn");
+
+  let layout = loadLayout(); // [{id, x, y, w, z, name, type}]
+  let selectedId = null;
+  let drag = null; // {id, startX, startY, origX, origY}
+
+  function uid() {
+    // stable enough for local usage
+    return (crypto.randomUUID ? crypto.randomUUID() : "id_" + Math.random().toString(16).slice(2) + Date.now());
+  }
+
+  function saveLayout() {
+    localStorage.setItem(LS_KEY, JSON.stringify(layout));
+  }
+
+  function loadLayout() {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function getMaxZ() {
+    return layout.reduce((m, it) => Math.max(m, it.z || 1), 1);
+  }
+
+  function setSelected(id) {
+    selectedId = id;
+    if (!id) {
+      noSelection.style.display = "";
+      selectionPanel.style.display = "none";
+      return;
+    }
+    const it = layout.find(x => x.id === id);
+    if (!it) return;
+
+    noSelection.style.display = "none";
+    selectionPanel.style.display = "";
+
+    // Update inspector
+    selInfo.textContent = `${it.name || "image"} • ${Math.round(it.w)}px`;
+    selPos.textContent = `x: ${Math.round(it.x)}  y: ${Math.round(it.y)}  z: ${it.z}`;
+    sizeRange.value = Math.round(it.w);
+    sizeLabel.textContent = `${Math.round(it.w)} px wide`;
+
+    // Thumbnail (from current DOM image)
+    const node = document.querySelector(`.item[data-id="${CSS.escape(id)}"] img`);
+    if (node) selThumb.src = node.src;
+  }
+
+  function renderItem(it, objectURL) {
+    const el = document.createElement("div");
+    el.className = "item";
+    el.dataset.id = it.id;
+    el.style.left = it.x + "px";
+    el.style.top = it.y + "px";
+    el.style.width = it.w + "px";
+    el.style.zIndex = it.z;
+
+    const img = document.createElement("img");
+    img.alt = it.name || "moodboard image";
+    img.src = objectURL;
+
+    el.appendChild(img);
+    stage.appendChild(el);
+
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      setSelected(it.id);
+      bringToFront(it.id, false);
+
+      const rect = stage.getBoundingClientRect();
+      drag = {
+        id: it.id,
+        startX: e.clientX - rect.left + stage.parentElement.scrollLeft,
+        startY: e.clientY - rect.top + stage.parentElement.scrollTop,
+        origX: it.x,
+        origY: it.y
+      };
+      el.setPointerCapture(e.pointerId);
+    });
+
+    el.addEventListener("pointermove", (e) => {
+      if (!drag || drag.id !== it.id) return;
+      const rect = stage.getBoundingClientRect();
+      const curX = e.clientX - rect.left + stage.parentElement.scrollLeft;
+      const curY = e.clientY - rect.top + stage.parentElement.scrollTop;
+      const dx = curX - drag.startX;
+      const dy = curY - drag.startY;
+
+      it.x = drag.origX + dx;
+      it.y = drag.origY + dy;
+
+      el.style.left = it.x + "px";
+      el.style.top = it.y + "px";
+      if (selectedId === it.id) selPos.textContent = `x: ${Math.round(it.x)}  y: ${Math.round(it.y)}  z: ${it.z}`;
+      saveLayout();
+    });
+
+    el.addEventListener("pointerup", () => { drag = null; });
+    el.addEventListener("dblclick", () => bringToFront(it.id, true));
+
+    return el;
+  }
+
+  async function addFiles(fileList) {
+    const files = Array.from(fileList || []).filter(f => f.type.startsWith("image/"));
+    if (!files.length) return;
+
+    const baseX = 80 + Math.random() * 120;
+    const baseY = 80 + Math.random() * 120;
+    let offset = 0;
+
+    for (const f of files) {
+      const id = uid();
+      const blob = f; // store original
+      await dbPut({ id, blob, name: f.name, type: f.type, ts: Date.now() });
+
+      const it = {
+        id,
+        x: baseX + offset,
+        y: baseY + offset,
+        w: 360,
+        z: getMaxZ() + 1,
+        name: f.name,
+        type: f.type
+      };
+      layout.push(it);
+      offset += 28;
+    }
+
+    saveLayout();
+    await rebuildStage();
+  }
+
+  async function rebuildStage() {
+    // Clear existing nodes + revoke object URLs
+    const imgs = stage.querySelectorAll(".item img");
+    imgs.forEach(img => {
+      try { URL.revokeObjectURL(img.src); } catch {}
+    });
+    stage.querySelectorAll(".item").forEach(n => n.remove());
+
+    // Recreate items
+    for (const it of layout) {
+      const rec = await dbGet(it.id);
+      if (!rec || !rec.blob) continue;
+      const url = URL.createObjectURL(rec.blob);
+      renderItem(it, url);
+    }
+
+    // Keep selection valid
+    if (selectedId && !layout.some(x => x.id === selectedId)) selectedId = null;
+    setSelected(selectedId);
+  }
+
+  function bringToFront(id, persist = true) {
+    const it = layout.find(x => x.id === id);
+    if (!it) return;
+    it.z = getMaxZ() + 1;
+    const el = document.querySelector(`.item[data-id="${CSS.escape(id)}"]`);
+    if (el) el.style.zIndex = it.z;
+    if (persist) saveLayout();
+    if (selectedId === id) selPos.textContent = `x: ${Math.round(it.x)}  y: ${Math.round(it.y)}  z: ${it.z}`;
+  }
+
+  async function deleteSelected() {
+    if (!selectedId) return;
+    const id = selectedId;
+    selectedId = null;
+    layout = layout.filter(x => x.id !== id);
+    saveLayout();
+    await dbDelete(id);
+    await rebuildStage();
+  }
+
+  async function clearBoard() {
+    selectedId = null;
+    layout = [];
+    saveLayout();
+    await dbClear();
+    await rebuildStage();
+  }
+
+  // ---- UI events ----
+  fileInput.addEventListener("change", async (e) => {
+    await addFiles(e.target.files);
+    fileInput.value = "";
+  });
+
+  sizeRange.addEventListener("input", () => {
+    if (!selectedId) return;
+    const it = layout.find(x => x.id === selectedId);
+    if (!it) return;
+    it.w = Number(sizeRange.value);
+    sizeLabel.textContent = `${Math.round(it.w)} px wide`;
+    const el = document.querySelector(`.item[data-id="${CSS.escape(selectedId)}"]`);
+    if (el) el.style.width = it.w + "px";
+    selInfo.textContent = `${it.name || "image"} • ${Math.round(it.w)}px`;
+    saveLayout();
+  });
+
+  deleteBtn.addEventListener("click", deleteSelected);
+  frontBtn.addEventListener("click", () => selectedId && bringToFront(selectedId, true));
+
+  clearBtn.addEventListener("click", async () => {
+    const ok = confirm("Clear the board? This removes all images from local storage for this app.");
+    if (!ok) return;
+    await clearBoard();
+  });
+
+  // Click empty space to unselect
+  stage.addEventListener("pointerdown", (e) => {
+    if (e.target === stage || e.target === dropOverlay) setSelected(null);
+  });
+
+  // Keyboard delete
+  window.addEventListener("keydown", (e) => {
+    if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
+      e.preventDefault();
+      deleteSelected();
+    }
+    // Escape to unselect
+    if (e.key === "Escape") setSelected(null);
+  });
+
+  // Drag & drop upload
+  const stageWrap = document.getElementById("stageWrap");
+  let dragDepth = 0;
+
+  function showDrop(on) { dropOverlay.style.display = on ? "flex" : "none"; }
+
+  stageWrap.addEventListener("dragenter", (e) => {
+    e.preventDefault();
+    dragDepth++;
+    showDrop(true);
+  });
+  stageWrap.addEventListener("dragover", (e) => {
+    e.preventDefault();
+  });
+  stageWrap.addEventListener("dragleave", (e) => {
+    e.preventDefault();
+    dragDepth--;
+    if (dragDepth <= 0) { dragDepth = 0; showDrop(false); }
+  });
+  stageWrap.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    showDrop(false);
+    if (e.dataTransfer?.files?.length) await addFiles(e.dataTransfer.files);
+  });
+
+  // Export / Import
+  exportBtn.addEventListener("click", async () => {
+    // Collect blobs as base64 for portability (can be large!)
+    const exportObj = { version: 1, created: Date.now(), layout: [], images: {} };
+
+    for (const it of layout) {
+      exportObj.layout.push({ ...it });
+      const rec = await dbGet(it.id);
+      if (!rec?.blob) continue;
+
+      const b64 = await blobToBase64(rec.blob);
+      exportObj.images[it.id] = { name: rec.name, type: rec.type, b64 };
+    }
+
+    const blob = new Blob([JSON.stringify(exportObj)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "moodboard-export.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  importBtn.addEventListener("click", () => importInput.click());
+
+  importInput.addEventListener("change", async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const text = await f.text();
+    let obj;
+    try { obj = JSON.parse(text); } catch { alert("Invalid JSON file."); return; }
+
+    if (!obj || obj.version !== 1 || !Array.isArray(obj.layout) || !obj.images) {
+      alert("Not a valid moodboard export.");
+      return;
+    }
+
+    const ok = confirm("Import will replace your current board. Continue?");
+    if (!ok) return;
+
+    await clearBoard();
+
+    // Restore blobs
+    for (const it of obj.layout) {
+      const img = obj.images[it.id];
+      if (!img?.b64 || !img?.type) continue;
+      const blob = base64ToBlob(img.b64, img.type);
+      await dbPut({ id: it.id, blob, name: img.name || "image", type: img.type, ts: Date.now() });
+    }
+
+    layout = obj.layout.map(x => ({
+      id: x.id,
+      x: Number(x.x || 0),
+      y: Number(x.y || 0),
+      w: Number(x.w || 360),
+      z: Number(x.z || 1),
+      name: x.name || "image",
+      type: x.type || "image/*"
+    }));
+
+    saveLayout();
+    await rebuildStage();
+    importInput.value = "";
+  });
+
+  // Helpers for export/import
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(reader.error);
+      reader.onload = () => {
+        const res = reader.result; // data:...;base64,....
+        const comma = res.indexOf(",");
+        resolve(comma >= 0 ? res.slice(comma + 1) : "");
+      };
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function base64ToBlob(b64, type) {
+    const bin = atob(b64);
+    const len = bin.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type });
+  }
+
+  // Initial load
+  rebuildStage();
+
+})();
+</script>
+</body>
+</html>
